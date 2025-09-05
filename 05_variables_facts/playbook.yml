@@ -1,0 +1,136 @@
+---
+########################################
+# Play 01: .htaccess 파일 사용하는 웹서버 구축
+# * (ㄱ) 패키지 설치
+# * (ㄴ) 서비스 설정
+#   - /etc/httpd/conf/httpd.conf(AllowOveride AuthConfig)
+#   - /var/www/html/.htaccess
+#   - /etc/httpd/secrets/htpasswd
+#   - /var/www/html/index.html
+# * (ㄷ) 서비스 기동
+# * (ㄹ) 방화벽 등록
+# Play 02: 웹 요청
+########################################
+- name: play_01 .htacces 파일 사용하는 웹서버 구축
+  hosts: ansible1.example.com
+  vars_files:
+    - vars/vars.yml
+  tasks: 
+    ################################################
+    # * (1) 패키지 설치
+    # * (2) 서비스 설정
+    #   - /etc/httpd/conf/httpd.conf(AllowOveride AuthConfig)
+    #   - /var/www/html/.htaccess
+    #   - /etc/httpd/secrets/htpasswd
+    #   - /var/www/html/index.html
+    # * (3) 서비스 기동
+    # * (4) 방화벽 등록
+    ################################################
+    - name: (1) 패키지 설치
+      ansible.builtin.dnf:
+        name:
+          - "{{ pkg_fw }}"
+          - "{{ pkg_http_web }}"
+          - "{{ pkg_https_web }}"
+        state: present
+    - name: (2) 서비스 설정 - {{ httpd_conf_dest }}
+      ansible.builtin.copy:
+        src: "{{ httpd_conf_src }}"
+        dest: "{{ httpd_conf_dest }}"
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: (2) 서비스 설정 - {{ web_root }}/.htaccess
+      ansible.builtin.copy:
+        src: "{{ htaccess_src }}"
+        dest: "{{ web_root }}"
+        owner: apache
+        group: apache
+        mode: '0400'
+
+    - name: (2) 서비스 설정 - {{ secrets_dir }}
+      ansible.builtin.file:
+        path: "{{ secrets_dir }}"
+        state: directory
+        owner: apache
+        group: apache
+        mode: '700'
+    
+    - name: (2) 서비스 설정 - {{ secrets_dest }}
+      ansible.builtin.copy:
+        src: "{{ secrets_src }}"
+        dest: "{{ secrets_dest }}"
+        owner: apache
+        group: apache
+        mode: '0600'
+    
+    - name: (2) 서비스 설정 - {{ web_root }}/index.html
+      ansible.builtin.copy:
+        content: |
+          <pre>
+          Hostname - {{ ansible_fqdn }}
+          Hostname - {{ ansible_facts["fqdn"] }}
+          IP - {{ ansible_default_ipv4.address }}
+          IP - {{ ansible_facts["default_ipv4"]["address"] }}
+          IP - {{ ansible_facts.default_ipv4.address }}
+          </pre>
+        dest: "{{ web_root }}/index.html"
+        mode: '0644'
+
+    - name: (3) 서비스 기동
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        enabled: true
+        state: started
+      loop:
+        - "{{ svc_fw }}"
+        - "{{ svc_web }}"
+
+    - name: (4) 방화벽 포트 등록
+      # * http
+      # * https
+      ansible.posix.firewalld:
+        service: "{{ item }}"
+        permanent: true
+        immediate: true
+        state: enabled
+      loop:
+        - http
+        - https
+    
+- name: play02 웹요청 with 인증
+  hosts: localhost
+  become: false
+  gather_facts: false
+  vars_files:
+    - vars/vars.yml
+  tasks: 
+    ########################
+    # $ cat vars/secret.yml
+    # id: guest
+    # pass: guest
+    # $ ansible-vault encrypt vars/secret.yml
+    # $ vi playbook.yml
+    # $ ansible-playbook playbook --ask-vault-pass
+    #########################
+    - name: 1) 웹 요청 with 사용자 인증
+      ansible.builtin.uri:
+        url: http://ansible1.example.com
+        validate_certs: false
+        return_content: true
+        user: "{{ id }}"
+        password: "{{ passwd }}"
+        force_basic_auth: true
+        status_code: 200
+      register: web_output
+
+    - name: 2) 웹 출력 확인
+      ansible.builtin.debug:
+        var: web_output.content
+        
+
+        
+        
+
+

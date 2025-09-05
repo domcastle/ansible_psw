@@ -1,0 +1,14 @@
+pkg_http_web: httpd
+svc_web: httpd
+pkg_https_web: mod_ssl
+pkg_fw: firewalld
+svc_fw: firewalld
+httpd_conf_src: files/httpd.conf
+httpd_conf_dest: /etc/httpd/conf/httpd.conf
+htaccess_src: files/.htaccess
+web_root: /var/www/html
+secrets_dir: /etc/httpd/secrets
+secrets_src: files/htpasswd
+secrets_dest: "{{ secrets_dir }}/htpasswd"
+id: guest
+passwd: soldesk1.

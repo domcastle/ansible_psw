@@ -1,0 +1,10 @@
+---
+- name: Restore create user.yml/create_user2.yml
+  hosts: all
+  vars_files:
+    - secret2.yml
+  tasks:
+    - name: 시크릿 사용자 삭제
+      ansible.builtin.user:
+        name: "{{ username }}"
+        state: absent

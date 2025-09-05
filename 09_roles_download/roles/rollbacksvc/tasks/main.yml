@@ -1,0 +1,73 @@
+---
+# roles/rolback-svc/tasks/main.yml
+#
+# 롤백 및 서비스 제거 플레이북 (가독성 최적화 최종 버전)
+################################################
+
+# 1. 모든 서비스의 상태 정보를 미리 수집합니다.
+- name: 대상 서버의 서비스 상태 전체 확인
+  ansible.builtin.service_facts:
+
+# 2. firewalld 서비스가 실행 중일 때만 포트를 제거합니다.
+- name: 방화벽 포트 제거
+  become: true
+  ansible.posix.firewalld:
+    service: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: disabled
+  loop: "{{ fw_svc }}"
+  loop_control:
+    label: "{{ item }}" # loop 항목을 명확하게 표시
+  when: "'firewalld.service' in ansible_facts.services and ansible_facts.services['firewalld.service'].state == 'running'"
+
+# 3. 중지할 서비스가 실제로 존재할 때만 서비스를 중지/비활성화합니다.
+- name: 서비스 종료
+  become: true
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+  loop: "{{ svcs }}"
+  loop_control:
+    label: "{{ item }}" # loop 항목을 명확하게 표시
+  when: "item + '.service' in ansible_facts.services"
+
+# 4. 서비스 설정 파일 확인 및 삭제
+- name: 서비스 설정 파일 확인 및 삭제
+  become: true
+  vars:
+    files_to_check: "{{ files }}"
+  block:
+    - name: "파일 존재 여부 일괄 확인"
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop: "{{ files_to_check }}"
+      loop_control:
+        label: "{{ item }}" # loop 항목을 명확하게 표시
+      register: file_check_results
+
+    - name: "존재하는 파일 삭제"
+      ansible.builtin.file:
+        path: "{{ item.item }}"
+        state: absent
+      loop: "{{ file_check_results.results }}"
+      loop_control:
+        label: "{{ item.item }}" # loop 항목을 명확하게 표시
+      when: item.stat.exists
+
+    - name: "삭제할 파일 없음 알림"
+      ansible.builtin.debug:
+        msg: "삭제할 파일이 없습니다: {{ item.item }}"
+      loop: "{{ file_check_results.results }}"
+      loop_control:
+        label: "{{ item.item }}" # loop 항목을 명확하게 표시
+      when: not item.stat.exists
+
+# 5. 패키지 삭제
+- name: 패키지 삭제
+  become: true
+  ansible.builtin.dnf:
+    name: "{{ pkgs }}"
+    state: absent
+    autoremove: true

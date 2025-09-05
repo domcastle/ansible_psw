@@ -1,0 +1,44 @@
+---
+- name: Restore_web_db.yml
+  hosts: all
+  tasks:
+    - name: 1) 방화벽에 등록 삭제 - http, https
+      ansible.posix.firewalld:
+          service: "{{ item }}"
+          permanent: true
+          immediate: true
+          state: disabled
+      loop:
+        - mysql
+        - http
+        - https
+
+    - name: 2) web 서비스 중지 - httpd, firewalld
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        state: stopped
+        enabled: false
+      loop:
+        - httpd
+        - mariadb
+
+    - name: 3) web 서비스 설정 삭제 - /var/www/html/index.php, val/lib/mysql
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /var/www/html/index.php
+        - /var/lib/mysql
+    
+    - name: 4) WEB 패키지 삭제
+      ansible.builtin.yum:
+        name:
+          - httpd
+          - mod_ssl
+          - php
+          - php-mysqlnd
+          - php-pdo
+          - mariadb
+          - mariadb-server
+          - python3-PyMySQL
+        state: absent
